@@ -1,0 +1,19 @@
+{
+  "name": "jooust-clinic-booking",
+  "version": "1.0.0",
+  "description": "JOOUST University Clinic - Student Appointment Booking System",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --watch --disable-warning=ExperimentalWarning server.js",
+    "test": "node --disable-warning=ExperimentalWarning test/run.js",
+    "test:ui": "node --disable-warning=ExperimentalWarning test/ui.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  }
+}
