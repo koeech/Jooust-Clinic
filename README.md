@@ -75,8 +75,6 @@ SHOTS=./shots npm run test:ui   # also saves screenshots
 ```
 
 
-## Deploying
-
 
 **Docker:** a `Dockerfile` is included (not tested in the build environment). Mount a volume at `/app/data` so the database survives restarts:
 ```bash

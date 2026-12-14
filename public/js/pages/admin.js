@@ -55,7 +55,7 @@ export function gatePage() {
   } }, wraps.passcode, box, btn);
   return h('div', { class: 'gate' },
     h('div', { class: 'card stack' },
-      h('div', { class: 'row' }, h('img', { src: '/logo.svg', alt: '', width: 44, height: 44 }), h('div', null, h('h1', null, 'Staff sign-in'), h('p', { class: 'muted small' }, 'JOOUST University Clinic'))),
+      h('div', { class: 'row' }, h('img', { src: './logo.svg', alt: '', width: 44, height: 44 }), h('div', null, h('h1', null, 'Staff sign-in'), h('p', { class: 'muted small' }, 'JOOUST University Clinic'))),
       form,
       h('a', { href: '#/', class: 'small strong' }, '← Back to student portal')));
 }
