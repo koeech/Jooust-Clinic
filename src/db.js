@@ -11,8 +11,8 @@ const path = require('node:path');
  * - All booking/cancellation writes run inside BEGIN IMMEDIATE transactions, which
  *   take SQLite's write lock up front, so two connections can never interleave
  *   a "check availability" and "insert booking" pair.
- * - Students authenticate by a random device token (only its SHA-256 hash is stored).
- *   Passwords/login were intentionally left out of this build (see README).
+ * - Students authenticate with a password to obtain a random device token; only the
+ *   password hash and SHA-256 token hash are stored.
  */
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS students (
@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS students (
   email               TEXT NOT NULL UNIQUE COLLATE NOCASE,
   phone_number        TEXT NOT NULL,
   token_hash          TEXT NOT NULL UNIQUE,
+  password_hash       TEXT,
   created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
 
@@ -153,6 +154,9 @@ function openDb(file) {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 8000;');
   db.exec(SCHEMA);
+  if (!db.prepare('PRAGMA table_info(students)').all().some((column) => column.name === 'password_hash')) {
+    db.exec('ALTER TABLE students ADD COLUMN password_hash TEXT');
+  }
   seed(db);
   return db;
 }

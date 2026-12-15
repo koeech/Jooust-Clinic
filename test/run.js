@@ -9,8 +9,10 @@ const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
+const { DatabaseSync } = require('node:sqlite');
 
 const { createApp } = require('../server');
+const { openDb } = require('../src/db');
 const students = require('../src/students');
 const clock = require('../src/clock');
 
@@ -26,7 +28,7 @@ const group = (n) => { currentGroup = n; console.log(`\n${n}`); };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jooust-test-'));
   const dbPath = path.join(dir, 'test.db');
   const ADMIN_PASS = 'test-passcode-9X';
-  const app = createApp({ dbPath, adminPasscode: ADMIN_PASS, disableRateLimit: true });
+  const app = createApp({ dbPath, adminPasscode: ADMIN_PASS, disableRateLimit: true, webOrigin: 'https://koeech.github.io' });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const port = app.server.address().port;
   const base = `http://127.0.0.1:${port}`;
@@ -46,6 +48,7 @@ const group = (n) => { currentGroup = n; console.log(`\n${n}`); };
     return students.createStudent(app.db, {
       full_name: `${label} Tester${letters(n)}`, registration_number: `E022-01-${String(1000 + n)}/2024`,
       email: `student${n}@students.jooust.ac.ke`, phone_number: `07${String(10000000 + n)}`,
+      password: 'Student-login-passphrase-2026',
     });
   };
 
@@ -62,29 +65,36 @@ const group = (n) => { currentGroup = n; console.log(`\n${n}`); };
   const slotsOf = async (serviceId, date) => (await j('GET', `/api/slots?service_id=${serviceId}&date=${date}`)).data;
 
   // ------------------------------------------------------------------ 1-2 registration / access
-  group('1–2. Student profile (registration & reconnect)');
+  group('1–2. Student account (registration, password setup & sign-in)');
   let A; let B;
   await test('registers a student (201) and returns a token', async () => {
-    const r = await j('POST', '/api/profile', { full_name: "Amina O'Neil-Otieno", registration_number: 'e022-01-5555/2023', email: 'Amina@Students.JOOUST.ac.ke', phone_number: '0712 345 678' });
+    const r = await j('POST', '/api/profile', { full_name: "Amina O'Neil-Otieno", registration_number: 'e022-01-5555/2023', email: 'Amina@Students.JOOUST.ac.ke', phone_number: '0712 345 678', password: 'Amina-login-passphrase-2026' });
     assert.equal(r.status, 201);
     assert.match(r.data.token, /^[a-f0-9]{64}$/);
     assert.equal(r.data.student.registration_number, 'E022-01-5555/2023'); // normalised
     assert.equal(r.data.student.email, 'amina@students.jooust.ac.ke');
     assert.equal(r.data.student.phone_number, '0712345678');
     assert.ok(!('token_hash' in r.data.student));
+    assert.ok(!('password_hash' in r.data.student));
+    assert.match(app.db.prepare('SELECT password_hash FROM students WHERE id = ?').get(r.data.student.id).password_hash, /^scrypt\$/);
     A = { token: r.data.token, ...r.data.student };
   });
   await test('rejects invalid details with field errors (422)', async () => {
-    const r = await j('POST', '/api/profile', { full_name: '', registration_number: '!', email: 'nope', phone_number: '12' });
+    const r = await j('POST', '/api/profile', { full_name: '', registration_number: '!', email: 'nope', phone_number: '12', password: 'Valid-login-passphrase-2026' });
     assert.equal(r.status, 422);
     for (const f of ['full_name', 'registration_number', 'email', 'phone_number']) assert.ok(r.data.error.fields[f], `missing error for ${f}`);
   });
+  await test('requires a long password when creating a student account', async () => {
+    const r = await j('POST', '/api/profile', { full_name: 'Valid Student', registration_number: 'E022-01-9911/2023', email: 'valid@students.jooust.ac.ke', phone_number: '0712345678', password: 'short' });
+    assert.equal(r.status, 422);
+    assert.match(r.data.error.fields.password, /12–128/);
+  });
   await test('rejects non-institutional email domains', async () => {
-    const r = await j('POST', '/api/profile', { full_name: 'Outsider Person', registration_number: 'X123-4567', email: 'x@gmail.com', phone_number: '0712345678' });
+    const r = await j('POST', '/api/profile', { full_name: 'Outsider Person', registration_number: 'X123-4567', email: 'x@gmail.com', phone_number: '0712345678', password: 'Outsider-passphrase-2026' });
     assert.equal(r.status, 422); assert.match(r.data.error.fields.email, /jooust\.ac\.ke/);
   });
   await test('rejects duplicate registration number (409)', async () => {
-    const r = await j('POST', '/api/profile', { full_name: 'Copy Cat', registration_number: 'E022-01-5555/2023', email: 'other@jooust.ac.ke', phone_number: '0712345678' });
+    const r = await j('POST', '/api/profile', { full_name: 'Copy Cat', registration_number: 'E022-01-5555/2023', email: 'other@jooust.ac.ke', phone_number: '0712345678', password: 'Copy-cat-passphrase-2026' });
     assert.equal(r.status, 409);
   });
   await test('token authenticates; missing/invalid token is 401', async () => {
@@ -93,15 +103,30 @@ const group = (n) => { currentGroup = n; console.log(`\n${n}`); };
     assert.equal((await j('GET', '/api/me', undefined, as('f'.repeat(64)))).status, 401);
     assert.equal((await j('GET', '/api/me', undefined, as("' OR 1=1 --"))).status, 401);
   });
-  await test('reconnecting a device needs all three identifiers and rotates the token', async () => {
-    const bad = await j('POST', '/api/profile/recover', { registration_number: 'E022-01-5555/2023', email: 'amina@students.jooust.ac.ke', phone_number: '0799999999' });
+  await test('existing profiles must verify their details once to set a password', async () => {
+    app.db.prepare('UPDATE students SET password_hash = NULL WHERE id = ?').run(A.id);
+    const noPassword = await j('POST', '/api/student/session', { registration_number: A.registration_number, password: 'Amina-login-passphrase-2026' });
+    assert.equal(noPassword.status, 401);
+    const bad = await j('POST', '/api/profile/password', { registration_number: A.registration_number, email: A.email, phone_number: '0799999999', password: 'Amina-login-passphrase-2026' });
     assert.equal(bad.status, 404);
-    const ok = await j('POST', '/api/profile/recover', { registration_number: 'E022-01-5555/2023', email: 'amina@students.jooust.ac.ke', phone_number: '0712345678' });
+    const ok = await j('POST', '/api/profile/password', { registration_number: A.registration_number, email: A.email, phone_number: A.phone_number, password: 'Amina-login-passphrase-2026' });
     assert.equal(ok.status, 200);
     assert.notEqual(ok.data.token, A.token);
-    assert.equal((await j('GET', '/api/me', undefined, as(A.token))).status, 401, 'old token must stop working');
     A.token = ok.data.token;
     assert.equal((await j('GET', '/api/me', undefined, as(A.token))).status, 200);
+    assert.equal((await j('POST', '/api/profile/password', { registration_number: A.registration_number, email: A.email, phone_number: A.phone_number, password: 'Another-login-passphrase-2026' })).status, 409);
+    assert.equal((await j('POST', '/api/profile/recover', { registration_number: A.registration_number, email: A.email, phone_number: A.phone_number })).status, 404);
+  });
+  await test('student sign-in checks the password and rotates the device token', async () => {
+    const wrong = await j('POST', '/api/student/session', { registration_number: A.registration_number, password: 'Incorrect-login-passphrase-2026' });
+    assert.equal(wrong.status, 401);
+    const oldToken = A.token;
+    const login = await j('POST', '/api/student/session', { registration_number: A.registration_number.toLowerCase(), password: 'Amina-login-passphrase-2026' });
+    assert.equal(login.status, 200);
+    assert.equal(login.data.student.id, A.id);
+    assert.notEqual(login.data.token, oldToken);
+    assert.equal((await j('GET', '/api/me', undefined, as(oldToken))).status, 401);
+    A.token = login.data.token;
   });
   B = mkStudent('Bravo');
 
@@ -549,6 +574,42 @@ const group = (n) => { currentGroup = n; console.log(`\n${n}`); };
 
   // ------------------------------------------------------------------ security & http
   group('Security & HTTP hardening');
+  await test('existing databases gain a nullable student password hash column', async () => {
+    const legacyPath = path.join(dir, 'legacy.db');
+    const legacy = new DatabaseSync(legacyPath);
+    legacy.exec(`CREATE TABLE students (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      full_name TEXT NOT NULL,
+      registration_number TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      phone_number TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+    )`);
+    legacy.prepare('INSERT INTO students (full_name, registration_number, email, phone_number, token_hash) VALUES (?, ?, ?, ?, ?)')
+      .run('Legacy Student', 'E022-01-0001/2023', 'legacy@students.jooust.ac.ke', '0712345678', 'a'.repeat(64));
+    legacy.close();
+    const migrated = openDb(legacyPath);
+    assert.ok(migrated.prepare('PRAGMA table_info(students)').all().some((column) => column.name === 'password_hash'));
+    assert.equal(migrated.prepare('SELECT password_hash FROM students WHERE registration_number = ?').get('E022-01-0001/2023').password_hash, null);
+    migrated.close();
+  });
+  await test('API allows the configured GitHub Pages origin and answers CORS preflights', async () => {
+    const origin = 'https://koeech.github.io';
+    const preflight = await fetch(base + '/api/profile', {
+      method: 'OPTIONS',
+      headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type,x-student-token' },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), origin);
+    assert.match(preflight.headers.get('access-control-allow-methods'), /POST/);
+    assert.match(preflight.headers.get('access-control-allow-headers'), /X-Student-Token/i);
+    const disallowed = await fetch(base + '/api/profile', { method: 'OPTIONS', headers: { Origin: 'https://untrusted.example' } });
+    assert.equal(disallowed.headers.get('access-control-allow-origin'), null);
+    const response = await fetch(base + '/api/settings', { headers: { Origin: origin } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('access-control-allow-origin'), origin);
+  });
   await test('security headers are sent (CSP, nosniff, frame protection, no referrer)', async () => {
     const r = await fetch(base + '/');
     assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/html/);

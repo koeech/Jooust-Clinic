@@ -1,6 +1,8 @@
 // API client. Student identity = device token (localStorage); staff session = token in sessionStorage.
 const STUDENT_KEY = 'jooust.clinic.student';
 const ADMIN_KEY = 'jooust.clinic.admin';
+const configuredApiBase = window.JOOUST_CONFIG && window.JOOUST_CONFIG.apiBaseUrl;
+const API_BASE_URL = typeof configuredApiBase === 'string' ? configuredApiBase.trim().replace(/\/+$/, '') : '';
 
 const safe = {
   get(store, k) { try { return store.getItem(k); } catch { return null; } },
@@ -29,7 +31,7 @@ export async function api(method, path, { body, admin = false, query } = {}) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (admin) { const t = auth.adminToken(); if (t) headers['X-Admin-Token'] = t; }
   else { const t = auth.studentToken(); if (t) headers['X-Student-Token'] = t; }
-  let url = path;
+  let url = API_BASE_URL + path;
   if (query) {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== '') qs.set(k, v);

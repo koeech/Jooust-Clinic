@@ -24,6 +24,19 @@ Then open <http://localhost:3000>.
 
 On first start the database is created and seeded with the clinic settings, the 8 sample services, and Kenyan fixed-date public holidays for 2026–2028.
 
+### Deploying with GitHub Pages and Render
+
+GitHub Pages hosts only the static frontend; it cannot run the API or save profiles. Deploy the API separately:
+
+1. In Render, create a Blueprint from this repository using `render.yaml`. It creates a paid Node service with a persistent disk for the SQLite database. Keep the disk attached so profiles and appointments survive restarts.
+2. In the GitHub repository, open **Settings → Secrets and variables → Actions → Variables** and add `API_BASE_URL` with the HTTPS origin of the Render service, for example `https://jooust-clinic-api.onrender.com` (do not use the GitHub Pages URL or add `/api`).
+3. Re-run the **Deploy to GitHub Pages** workflow. It injects that API origin into the static build. The Render blueprint restricts API browser access to `https://koeech.github.io`.
+4. In Render, set a private `ADMIN_PASSCODE` if you want to choose the staff console passcode; the generated value is available in the service environment settings.
+
+The Pages workflow intentionally fails if `API_BASE_URL` is missing or is not HTTPS, rather than deploying a frontend that cannot connect. Profiles created before password sign-in was added must use **Set a password for an existing profile** once before signing in normally.
+
+Student passwords are stored as scrypt hashes. Password sign-in creates a new device token and invalidates the previous one. Password recovery is not automated; users who have already set a password and forgotten it should contact clinic staff.
+
 ### Configuration (environment variables)
 
 | Variable | Default | Purpose |
@@ -33,6 +46,7 @@ On first start the database is created and seeded with the clinic settings, the 
 | `ADMIN_PASSCODE` | generated | Staff console passcode |
 | `DB_PATH` | `./data/clinic.db` | SQLite file location (use a persistent disk in production) |
 | `TRUST_PROXY` | `0` | Set `1` only behind a reverse proxy, so rate limiting uses the real client IP |
+| `WEB_ORIGIN` | empty | Comma-separated allowed frontend origins for cross-origin API requests |
 
 Clinic behaviour (hours, days, lunch break, cancellation cut-off, booking window, limits) is edited in the staff console under **Clinic settings**, not in config files.
 
@@ -41,7 +55,9 @@ Clinic behaviour (hours, days, lunch break, cancellation cut-off, booking window
 ## What's in it
 
 **Students**
-- Profile set-up (name, registration number, institutional email, phone), editable later
+- Sign in with registration number and password; create an account with name, registration number, institutional email and phone
+- Existing profiles can set a password once by verifying registration number, institutional email and phone
+- Profile details are editable later
 - Dashboard: welcome, totals (total / upcoming / completed / cancelled), next appointment, recent bookings, clinic info, empty state
 - Services page with icon, description, duration, next available time, search, details dialog
 - 5-step booking: service → calendar → time slot → details (pre-filled) → review & confirm

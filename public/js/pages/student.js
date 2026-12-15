@@ -8,27 +8,39 @@ import { state, go, rerender } from '../state.js';
 const hoursText = (s) => `${fmtTime(s.opening_time)} – ${fmtTime(s.closing_time)}`;
 const dayNames = (s) => [1, 2, 3, 4, 5, 6, 0].filter((d) => s.operating_days.includes(d)).map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ');
 
-// ================================================================== onboarding (profile set-up; no passwords in this build)
-export function onboardingPage(ctx) {
+// ================================================================== student sign-in and account setup
+export function onboardingPage() {
   const settings = state.settings || { email_domain: '' };
-  let mode = 'new';
+  let mode = 'login';
   const formHost = h('div');
-  const seg = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Profile options' });
+  const links = h('div', { class: 'row wrap' });
+  const title = h('h2');
+  const setupHint = h('p', { class: 'muted small', hidden: true }, 'Verify your profile details once to choose a password.');
 
   function renderForm() {
+    title.textContent = mode === 'new' ? 'Create your student account' : mode === 'setup' ? 'Set up your existing account' : 'Student sign in';
+    setupHint.hidden = mode !== 'setup';
     const wraps = {};
     const inputs = {
       full_name: h('input', { class: 'input', type: 'text', autocomplete: 'name', maxlength: 100, required: true }),
-      registration_number: h('input', { class: 'input', type: 'text', autocomplete: 'off', maxlength: 30, required: true, placeholder: 'e.g. E022-01-1234/2023' }),
+      registration_number: h('input', { class: 'input', type: 'text', autocomplete: 'username', maxlength: 30, required: true, placeholder: 'e.g. E022-01-1234/2023' }),
       email: h('input', { class: 'input', type: 'email', autocomplete: 'email', maxlength: 120, required: true, placeholder: settings.email_domain ? `you@${settings.email_domain}` : 'you@example.com' }),
       phone_number: h('input', { class: 'input', type: 'tel', autocomplete: 'tel', maxlength: 25, required: true, placeholder: '0712 345 678' }),
+      password: h('input', { class: 'input', type: 'password', autocomplete: mode === 'login' ? 'current-password' : 'new-password', minlength: 12, maxlength: 128, required: true }),
     };
     if (mode === 'new') wraps.full_name = field({ label: 'Full name', id: 'ob-name', control: inputs.full_name, required: true });
     wraps.registration_number = field({ label: 'Registration number', id: 'ob-reg', control: inputs.registration_number, required: true });
-    wraps.email = field({ label: 'Institutional email', id: 'ob-email', control: inputs.email, required: true, hint: settings.email_domain ? `Must end in @${settings.email_domain}` : undefined });
-    wraps.phone_number = field({ label: 'Phone number', id: 'ob-phone', control: inputs.phone_number, required: true });
+    if (mode !== 'login') {
+      wraps.email = field({ label: 'Institutional email', id: 'ob-email', control: inputs.email, required: true, hint: settings.email_domain ? `Must end in @${settings.email_domain}` : undefined });
+      wraps.phone_number = field({ label: 'Phone number', id: 'ob-phone', control: inputs.phone_number, required: true });
+    }
+    wraps.password = field({
+      label: 'Password', id: 'ob-password', control: inputs.password, required: true,
+      hint: mode === 'login' ? undefined : 'Use at least 12 characters.',
+    });
     const alertBox = h('div', { hidden: true });
-    const submit = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, mode === 'new' ? 'Create profile & continue' : 'Reconnect this device');
+    const submitLabel = mode === 'new' ? 'Create account' : mode === 'setup' ? 'Set password & continue' : 'Sign in';
+    const submit = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, submitLabel);
     const form = h('form', { class: 'stack', novalidate: true, onsubmit: async (e) => {
       e.preventDefault();
       alertBox.hidden = true;
@@ -36,13 +48,14 @@ export function onboardingPage(ctx) {
       for (const k of Object.keys(wraps)) body[k] = inputs[k].value;
       setBusy(submit, true, 'Please wait…');
       try {
-        const res = await api('POST', mode === 'new' ? '/api/profile' : '/api/profile/recover', { body });
+        const path = mode === 'new' ? '/api/profile' : mode === 'setup' ? '/api/profile/password' : '/api/student/session';
+        const res = await api('POST', path, { body });
         auth.setStudentToken(res.token);
         state.me = res.student;
-        toast(mode === 'new' ? `Welcome, ${res.student.full_name.split(' ')[0]}! Your profile is ready.` : 'This device is now connected to your profile.', 'success');
-        rerender();
+        toast(mode === 'new' ? `Welcome, ${res.student.full_name.split(' ')[0]}! Your account is ready.` : 'You are signed in.', 'success');
+        go('/');
       } catch (err) {
-        submit.disabled = false; submit.textContent = mode === 'new' ? 'Create profile & continue' : 'Reconnect this device';
+        submit.disabled = false; submit.textContent = submitLabel;
         const had = applyFieldErrors(wraps, err.fields);
         if (!had || err.status !== 422) {
           alertBox.hidden = false;
@@ -51,16 +64,16 @@ export function onboardingPage(ctx) {
       }
     } },
       Object.values(wraps), alertBox, submit,
-      h('p', { class: 'hint' }, 'We only store what is needed to manage your bookings. Medical details are never requested.'));
+      h('p', { class: 'hint' }, 'Your password is stored securely. Medical details are never requested.'));
     formHost.replaceChildren(form);
+    const options = mode === 'login'
+      ? [['new', 'Create an account'], ['setup', 'Set a password for an existing profile']]
+      : [['login', 'Back to sign in'], ...(mode === 'new' ? [['setup', 'Set a password for an existing profile']] : [['new', 'Create a new account']])];
+    links.replaceChildren(...options.map(([nextMode, label]) => h('button', {
+      class: 'btn btn-secondary btn-sm', type: 'button', onclick: () => { mode = nextMode; renderForm(); },
+    }, label)));
   }
-
-  function renderSeg() {
-    seg.replaceChildren(
-      h('button', { type: 'button', role: 'tab', 'aria-selected': String(mode === 'new'), onclick: () => { mode = 'new'; renderSeg(); renderForm(); } }, 'New profile'),
-      h('button', { type: 'button', role: 'tab', 'aria-selected': String(mode === 'recover'), onclick: () => { mode = 'recover'; renderSeg(); renderForm(); } }, 'I already have a profile'));
-  }
-  renderSeg(); renderForm();
+  renderForm();
 
   return h('div', { class: 'onboard' },
     h('section', { class: 'card panel-navy' },
@@ -72,10 +85,11 @@ export function onboardingPage(ctx) {
         h('li', null, icon('calendar-check', 20), h('span', null, 'Pick a date and time that suits your timetable — no queues.')),
         h('li', null, icon('shield', 20), h('span', null, 'Your appointments are private: only you and clinic staff can see them.')),
         h('li', null, icon('clock', 20), h('span', null, `Open ${dayNames(settings.operating_days ? settings : { operating_days: [1, 2, 3, 4, 5] })}, ${settings.opening_time ? hoursText(settings) : ''}.`)))),
-    h('section', { class: 'card' },
-      h('h2', null, 'Set up your student profile'),
-      h('p', { class: 'muted small', id: 'ob-sub' }, 'No password needed in this version — your profile is linked to this device.'),
-      h('div', { class: 'stack' }, seg, formHost)));
+    h('section', { class: 'card stack' },
+      title,
+      setupHint,
+      formHost,
+      links));
 }
 
 // ================================================================== dashboard
@@ -634,14 +648,14 @@ export async function profilePage() {
     save.disabled = false; save.textContent = 'Save changes';
   } }, h('div', { class: 'form-grid cols-2' }, Object.values(wraps)), h('div', null, save));
 
-  const remove = async () => {
+  const signOut = async () => {
     const res = await confirmDialog({
-      title: 'Remove profile from this device?',
-      message: 'You will be signed out of this device. Your appointments are kept. To come back, choose “I already have a profile” and enter your registration number, email and phone number.',
-      confirmText: 'Remove from this device', danger: true,
+      title: 'Sign out on this device?',
+      message: 'Your appointments will be kept. Sign in again with your registration number and password when you return.',
+      confirmText: 'Sign out', danger: true,
     });
     if (!res.ok) return;
-    auth.clearStudent(); state.me = null; toast('Profile removed from this device.', 'success'); go('/');
+    auth.clearStudent(); state.me = null; toast('Signed out on this device.', 'success'); go('/');
   };
 
   return h('div', { class: 'stack-lg' },
@@ -652,6 +666,6 @@ export async function profilePage() {
         h('section', { class: 'card stack' }, h('h2', null, 'Privacy'),
           h('p', { class: 'small muted' }, 'Your appointments are visible only to you and authorised clinic staff. We never ask for medical history when booking.')),
         h('section', { class: 'card stack' }, h('h2', null, 'This device'),
-          h('p', { class: 'small muted' }, 'Your profile is linked to this browser. Remove it if you are using a shared computer.'),
-          h('button', { class: 'btn btn-danger-outline', type: 'button', onclick: remove }, icon('log-out', 18), 'Remove from this device')))));
+          h('p', { class: 'small muted' }, 'Sign out when you finish using a shared computer.'),
+          h('button', { class: 'btn btn-danger-outline', type: 'button', onclick: signOut }, icon('log-out', 18), 'Sign out')))));
 }

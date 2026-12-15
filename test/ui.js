@@ -52,21 +52,33 @@ const { createApp } = require('../server');
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage(); watch(page, 'desktop');
     await page.goto(base + '/');
-    await page.getByRole('heading', { name: 'Set up your student profile' }).waitFor();
-    await shot(page, '01-onboarding'); ok('onboarding page renders');
+    await page.getByRole('heading', { name: 'Student sign in' }).waitFor();
+    await shot(page, '01-student-sign-in'); ok('student sign-in page renders');
 
     // validation messages
-    await page.getByRole('button', { name: 'Create profile & continue' }).click();
+    await page.getByRole('button', { name: 'Create an account' }).click();
+    await page.getByRole('heading', { name: 'Create your student account' }).waitFor();
+    await page.getByRole('button', { name: 'Create account' }).click();
     await page.getByText('Enter your full name').waitFor(); ok('client shows server validation errors');
 
     await page.fill('#ob-name', 'Amina Achieng Otieno');
     await page.fill('#ob-reg', 'E022-01-1234/2023');
     await page.fill('#ob-email', 'amina.otieno@students.jooust.ac.ke');
     await page.fill('#ob-phone', '0712 345 678');
-    await page.getByRole('button', { name: 'Create profile & continue' }).click();
+    await page.fill('#ob-password', 'Amina-login-passphrase-2026');
+    await page.getByRole('button', { name: 'Create account' }).click();
     await page.getByRole('heading', { name: 'Welcome back, Amina' }).waitFor();
     await page.getByText('No appointments yet').waitFor();
     await shot(page, '02-dashboard-empty'); ok('profile created → dashboard with empty state');
+
+    await page.evaluate(() => localStorage.removeItem('jooust.clinic.student'));
+    await page.reload();
+    await page.getByRole('heading', { name: 'Student sign in' }).waitFor();
+    await page.fill('#ob-reg', 'E022-01-1234/2023');
+    await page.fill('#ob-password', 'Amina-login-passphrase-2026');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('heading', { name: 'Welcome back, Amina' }).waitFor();
+    ok('registration number and password sign in');
 
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Services' }).click();
     await page.getByRole('heading', { name: 'Clinic services' }).waitFor();
@@ -174,11 +186,14 @@ const { createApp } = require('../server');
     const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const m = await mctx.newPage(); watch(m, 'mobile');
     await m.goto(base + '/');
-    await m.getByRole('heading', { name: 'Set up your student profile' }).waitFor();
-    await shot(m, 'm01-onboarding');
+    await m.getByRole('heading', { name: 'Student sign in' }).waitFor();
+    await m.getByRole('button', { name: 'Create an account' }).click();
+    await m.getByRole('heading', { name: 'Create your student account' }).waitFor();
+    await shot(m, 'm01-create-account');
     await m.fill('#ob-name', 'Brian Odhiambo'); await m.fill('#ob-reg', 'E022-01-7777/2022');
     await m.fill('#ob-email', 'brian@students.jooust.ac.ke'); await m.fill('#ob-phone', '0733111222');
-    await m.getByRole('button', { name: 'Create profile & continue' }).click();
+    await m.fill('#ob-password', 'Brian-login-passphrase-2026');
+    await m.getByRole('button', { name: 'Create account' }).click();
     await m.getByRole('heading', { name: 'Welcome back, Brian' }).waitFor();
     assert.ok(await m.locator('.tabbar').isVisible(), 'bottom tab bar visible on phones');
     assert.ok(!(await m.locator('.nav').isVisible()), 'desktop nav hidden on phones');
@@ -206,7 +221,7 @@ const { createApp } = require('../server');
     const sctx = await browser.newContext({ viewport: { width: 1360, height: 900 } });
     const s = await sctx.newPage(); watch(s, 'staff');
     await s.goto(base + '/#/admin');
-    await s.getByRole('heading', { name: 'Staff sign-in' }).waitFor();
+    await s.getByRole('heading', { name: 'Admin sign in' }).waitFor();
     await s.fill('#gate-pass', 'wrong-pass');
     await s.getByRole('button', { name: 'Sign in' }).click();
     await s.getByText('Incorrect staff passcode').waitFor();
@@ -270,12 +285,12 @@ const { createApp } = require('../server');
     await s.getByRole('button', { name: 'Save settings' }).click();
     await s.getByText('Closing time must be after opening time.').waitFor(); ok('settings validation shown inline');
     await s.getByRole('button', { name: 'Sign out' }).click();
-    await s.getByRole('heading', { name: 'Staff sign-in' }).waitFor(); ok('staff sign-out');
+    await s.getByRole('heading', { name: 'Admin sign in' }).waitFor(); ok('staff sign-out');
 
     // a student session cannot reach the staff console
     const p2 = await ctx.newPage(); watch(p2, 'student-vs-staff');
     await p2.goto(base + '/#/admin/appointments');
-    await p2.getByRole('heading', { name: 'Staff sign-in' }).waitFor(); ok('student session does not unlock the staff console');
+    await p2.getByRole('heading', { name: 'Admin sign in' }).waitFor(); ok('student session does not unlock the staff console');
 
     // staff on a phone
     const sm = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage(); watch(sm, 'staff-mobile');

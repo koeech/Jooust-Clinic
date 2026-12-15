@@ -42,6 +42,27 @@ function intIn(v, min, max) {
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
 }
 
+function validatePassword(v) {
+  if (typeof v !== 'string' || v.length < 12 || v.length > 128 || /[\u0000-\u001f\u007f]/.test(v)) {
+    fail({ password: 'Use a password of 12–128 characters.' });
+  }
+  return v;
+}
+
+function validateStudentLogin(input) {
+  const body = input || {};
+  const errors = {};
+  const registration_number = line(body.registration_number, 30).toUpperCase();
+  if (!/^[A-Z0-9][A-Z0-9/\-._ ]{3,29}$/.test(registration_number)) {
+    errors.registration_number = 'Enter a valid registration number (4–30 letters, digits, / or -).';
+  }
+  if (typeof body.password !== 'string' || body.password.length < 1 || body.password.length > 128 || /[\u0000-\u001f\u007f]/.test(body.password)) {
+    errors.password = 'Enter your password.';
+  }
+  if (Object.keys(errors).length) fail(errors);
+  return { registration_number, password: body.password };
+}
+
 function validateProfile(input, settings, { partial = false } = {}) {
   const errors = {};
   const out = {};
@@ -167,4 +188,7 @@ function validateSettings(input) {
   return out;
 }
 
-module.exports = { ApiError, line, multiline, intIn, fail, validateProfile, validateBooking, validateService, validateSettings, ICONS };
+module.exports = {
+  ApiError, line, multiline, intIn, fail, validatePassword, validateStudentLogin,
+  validateProfile, validateBooking, validateService, validateSettings, ICONS,
+};

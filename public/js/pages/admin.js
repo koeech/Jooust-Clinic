@@ -33,8 +33,8 @@ const head = (title, text, action) => h('div', { class: 'page-head' }, h('div', 
 // ================================================================== sign-in gate
 export function gatePage() {
   const wraps = {};
-  const input = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', required: true });
-  wraps.passcode = field({ label: 'Staff passcode', id: 'gate-pass', control: input, required: true, hint: 'Check on the server console the ADMIN_PASSCODE after you start the server.' });
+  const input = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', required: true, placeholder: 'Enter the staff passcode' });
+  wraps.passcode = field({ label: 'Admin passcode', id: 'gate-pass', control: input, required: true, hint: 'Ask the clinic administrator for the staff passcode.' });
   const btn = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, 'Sign in');
   const box = h('div', { hidden: true });
   const form = h('form', { class: 'stack', novalidate: true, onsubmit: async (e) => {
@@ -55,7 +55,7 @@ export function gatePage() {
   } }, wraps.passcode, box, btn);
   return h('div', { class: 'gate' },
     h('div', { class: 'card stack' },
-      h('div', { class: 'row' }, h('img', { src: './logo.svg', alt: '', width: 44, height: 44 }), h('div', null, h('h1', null, 'Staff sign-in'), h('p', { class: 'muted small' }, 'JOOUST University Clinic'))),
+      h('div', { class: 'row' }, h('img', { src: './logo.svg', alt: '', width: 44, height: 44 }), h('div', null, h('h1', null, 'Admin sign in'), h('p', { class: 'muted small' }, 'JOOUST University Clinic'))),
       form,
       h('a', { href: '#/', class: 'small strong' }, '← Back to student portal')));
 }

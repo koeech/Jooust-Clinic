@@ -79,6 +79,7 @@ function createApp(opts = {}) {
   const pass = resolveAdminPasscode({ ...opts, dataDir: dbPath === ':memory:' ? undefined : path.dirname(dbPath) });
   const adminSessions = new Map(); // token -> expiry ms
   const trustProxy = opts.trustProxy ?? process.env.TRUST_PROXY === '1';
+  const webOrigins = new Set(String(opts.webOrigin ?? process.env.WEB_ORIGIN ?? '').split(',').map((origin) => origin.trim()).filter(Boolean));
   const routes = [];
 
   function route(method, pattern, cfg, handler) {
@@ -96,6 +97,17 @@ function createApp(opts = {}) {
     const data = JSON.stringify(body);
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra });
     res.end(data);
+  }
+
+  function applyCors(req, res) {
+    const origin = req.headers.origin;
+    if (!origin) return;
+    res.setHeader('Vary', 'Origin');
+    if (!webOrigins.has(origin)) return;
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Accept, Content-Type, X-Admin-Token, X-Student-Token');
+    res.setHeader('Access-Control-Max-Age', '600');
   }
 
   function readBody(req) {
@@ -188,9 +200,10 @@ function createApp(opts = {}) {
   route('GET', '/api/availability', {}, ({ query }) => slots.monthAvailability(db, intParam(query.service_id), query.month));
   route('GET', '/api/slots', {}, ({ query }) => slots.listSlots(db, intParam(query.service_id), query.date));
 
-  // ---------------------------------------------------------------- student profile (no passwords in this build)
+  // ---------------------------------------------------------------- student sign-in and profiles
+  route('POST', '/api/student/session', { limit: [10, 900000], name: 'student-login' }, ({ body }) => students.loginStudent(db, body));
   route('POST', '/api/profile', { limit: [10, 3600000], name: 'profile-create' }, ({ body }) => ({ __status: 201, body: students.createStudent(db, body) }));
-  route('POST', '/api/profile/recover', { limit: [8, 900000], name: 'profile-recover' }, ({ body }) => students.recoverStudent(db, body));
+  route('POST', '/api/profile/password', { limit: [8, 900000], name: 'profile-password-setup' }, ({ body }) => students.setupStudentPassword(db, body));
   route('GET', '/api/me', S, ({ student }) => students.dto(student));
   route('PUT', '/api/me', S, ({ student, body }) => students.updateStudent(db, student.id, body));
 
@@ -262,6 +275,10 @@ function createApp(opts = {}) {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     let url;
     try { url = new URL(req.url, 'http://localhost'); } catch { res.writeHead(400); return res.end(); }
+    if (url.pathname.startsWith('/api/')) {
+      applyCors(req, res);
+      if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    }
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url);
     try {
       await handleApi(req, res, url);

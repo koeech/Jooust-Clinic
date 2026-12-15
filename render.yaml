@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: jooust-clinic-api
+    runtime: node
+    region: singapore
+    plan: starter
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: clinic-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DB_PATH
+        value: /var/data/clinic.db
+      - key: TRUST_PROXY
+        value: "1"
+      - key: WEB_ORIGIN
+        value: https://koeech.github.io
+      - key: ADMIN_PASSCODE
+        generateValue: true

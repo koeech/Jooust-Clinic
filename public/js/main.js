@@ -7,6 +7,7 @@ import * as A from './pages/admin.js';
 const app = document.getElementById('app');
 
 const ROUTES = [
+  { re: /^\/login$/, key: 'login', title: 'Student sign in', page: S.onboardingPage },
   { re: /^\/$/, key: 'home', title: 'Dashboard', page: S.dashboardPage, needsProfile: true },
   { re: /^\/services$/, key: 'services', title: 'Clinic services', page: S.servicesPage },
   { re: /^\/book$/, key: 'book', title: 'Book an appointment', page: S.bookPage, needsProfile: true },
@@ -23,6 +24,7 @@ let leaveFns = [];
 
 function studentShell() {
   const clinic = (state.settings && state.settings.clinic_name) || 'JOOUST University Clinic';
+  const signInLink = h('a', { class: 'btn btn-secondary btn-sm', href: '#/login', hidden: !!state.me }, 'Student sign in');
   const links = [
     ['home', '#/', 'Dashboard', 'dashboard'],
     ['services', '#/services', 'Services', 'stethoscope'],
@@ -47,14 +49,16 @@ function studentShell() {
         h('img', { src: './logo.svg', alt: '', width: 40, height: 40 }),
         h('span', { class: 'brand-text' }, h('span', { class: 'brand-name' }, 'JOOUST Clinic'), h('span', { class: 'brand-sub' }, 'Student appointment booking'))),
       nav,
-      h('div', { class: 'topbar-actions' }, h('a', { class: 'staff-link', href: '#/admin' }, icon('lock', 15), 'Staff')))),
+      h('div', { class: 'topbar-actions' },
+        signInLink,
+        h('a', { class: 'staff-link', href: '#/admin' }, icon('lock', 15), 'Admin sign in')))),
     main,
     h('footer', { class: 'footer' },
       h('p', null, `© ${new Date().getFullYear()} ${clinic}. Appointment details are private and visible only to you and clinic staff.`),
       h('p', null, 'For emergencies, do not book online — go to the clinic reception immediately.')),
     tabbar);
   app.replaceChildren(root);
-  shell = { kind: 'student', main, navLinks, tabs };
+  shell = { kind: 'student', main, navLinks, tabs, signInLink };
 }
 
 function adminShell() {
@@ -116,18 +120,20 @@ async function render() {
     const def = A.ADMIN_SECTIONS.find((s) => s.key === section);
     if (hasToken && !def) { location.replace('#/admin/overview'); return; }
     setActive(section);
-    ctx.setTitle(hasToken ? `Staff · ${def.label}` : 'Staff sign-in');
+    ctx.setTitle(hasToken ? `Staff · ${def.label}` : 'Admin sign in');
     container = hasToken ? shell.inner : shell.main;
     work = () => (hasToken ? A.sectionPage(ctx, section) : A.gatePage(ctx));
   } else {
     const route = ROUTES.map((r) => ({ r, m: r.re.exec(pathname) })).find((x) => x.m);
     if (shell.kind !== 'student') studentShell();
+    shell.signInLink.hidden = !!state.me;
     container = shell.main;
     if (!route) {
       setActive(null); ctx.setTitle('Page not found');
       container.replaceChildren(h('div', { class: 'card' }, emptyState({ iconName: 'search', title: 'Page not found', text: 'That page does not exist.', action: h('a', { class: 'btn btn-primary', href: '#/' }, 'Go to dashboard') })));
       return;
     }
+    if (route.r.key === 'login' && state.me) { location.replace('#/'); return; }
     ctx.params = route.m.slice(1);
     setActive(route.r.key);
     ctx.setTitle(route.r.title);
