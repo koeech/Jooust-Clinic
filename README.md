@@ -22,6 +22,12 @@ npm run test:ui
 SHOTS=./shots npm run test:ui   
 ```
 
+## GitHub Pages deployment
+
+Push to `main` to deploy the static site to GitHub Pages. No `API_BASE_URL` Actions variable is required.
+
+GitHub Pages hosts only static files. The app's live services, bookings, and staff console require the Node.js API, so those features will not work from the Pages site without a separately hosted API.
+
 
 
 **Docker:** 

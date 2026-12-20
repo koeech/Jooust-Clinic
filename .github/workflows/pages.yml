@@ -25,19 +25,6 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-      - name: Configure API endpoint
-        env:
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
-        run: |
-          if [ -z "$API_BASE_URL" ]; then
-            echo "::error::Set the API_BASE_URL Actions variable to the HTTPS origin of the deployed API."
-            exit 1
-          fi
-          case "$API_BASE_URL" in
-            https://*) ;;
-            *) echo "::error::API_BASE_URL must use HTTPS."; exit 1 ;;
-          esac
-          node -e "require('node:fs').writeFileSync('public/js/config.js', 'window.JOOUST_CONFIG = Object.freeze({ apiBaseUrl: ' + JSON.stringify(process.env.API_BASE_URL.replace(/\/+$/, '')) + ' });\n')"
       - name: Upload static site
         uses: actions/upload-pages-artifact@v3
         with:
