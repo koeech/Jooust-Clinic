@@ -27,6 +27,6 @@ SHOTS=./shots npm run test:ui
 **Docker:** 
 ```bash
 docker build -t jooust-clinic .
-docker run -d -p 3000:3000 -v clinicdata:/app/data -e ADMIN_PASSCODE='choose-a-strong-one' jooust-clinic
+docker run -d -p 3000:3000 -v clinicdata:/app/data -e 
 ```
 
